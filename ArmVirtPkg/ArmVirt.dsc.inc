@@ -428,11 +428,12 @@ DEFINE FD_SIZE_IN_MB    = 3
 
 [BuildOptions]
   GCC:RELEASE_*_*_CC_FLAGS  = -DMDEPKG_NDEBUG
+  RELEASE_*_*_GENFW_FLAGS   = --zero
 
   #
-  # Disable deprecated APIs.
+  # Disable deprecated APIs and normalize embedded source paths.
   #
-  GCC:*_*_*_CC_FLAGS = -DDISABLE_NEW_DEPRECATED_INTERFACES
+  GCC:*_*_*_CC_FLAGS = -DDISABLE_NEW_DEPRECATED_INTERFACES -ffile-prefix-map=$(WORKSPACE)=.
 
 ################################################################################
 #
