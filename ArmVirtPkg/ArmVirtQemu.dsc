@@ -13,11 +13,17 @@
 #
 ################################################################################
 [Defines]
+  DEFINE KRUN                    = FALSE
+!if $(KRUN) == TRUE
+  PLATFORM_NAME                  = ArmVirtKrun
+  OUTPUT_DIRECTORY               = Build/ArmVirtKrun-AArch64
+!else
   PLATFORM_NAME                  = ArmVirtQemu
+  OUTPUT_DIRECTORY               = Build/ArmVirtQemu-AArch64
+!endif
   PLATFORM_GUID                  = 37d7e986-f7e9-45c2-8067-e371421a626c
   PLATFORM_VERSION               = 0.1
   DSC_SPECIFICATION              = 0x00010005
-  OUTPUT_DIRECTORY               = Build/ArmVirtQemu-AArch64
   SUPPORTED_ARCHITECTURES        = AARCH64
   BUILD_TARGETS                  = DEBUG|RELEASE|NOOPT
   SKUID_IDENTIFIER               = DEFAULT
@@ -28,7 +34,6 @@
   # -D FLAG=VALUE
   #
   DEFINE PLAT_QEMU               = TRUE
-  DEFINE TTY_TERMINAL            = FALSE
   DEFINE SECURE_BOOT_ENABLE      = FALSE
   DEFINE QEMU_PV_VARS            = FALSE
   DEFINE TPM2_ENABLE             = FALSE
@@ -36,6 +41,34 @@
   DEFINE CAVIUM_ERRATUM_27456    = FALSE
   DEFINE DEBUG_TO_MEM            = FALSE
   DEFINE MP_SERVICES_ENABLE      = FALSE
+
+!if $(KRUN) == TRUE
+  DEFINE TTY_TERMINAL                    = TRUE
+  DEFINE FD_SIZE_IN_MB                   = 1
+  DEFINE BUILD_SHELL                     = FALSE
+  DEFINE NETWORK_ENABLE                  = FALSE
+  DEFINE FLASH_BACKED_RUNTIME_VARIABLE   = FALSE
+  DEFINE ENABLE_PCI                      = FALSE
+  DEFINE ENABLE_SCSI                     = FALSE
+  DEFINE ENABLE_NVME                     = FALSE
+  DEFINE ENABLE_VIDEO                    = FALSE
+  DEFINE ENABLE_USB                      = FALSE
+  DEFINE ENABLE_CCA                      = FALSE
+  DEFINE ENABLE_HASH2                    = FALSE
+  DEFINE ENABLE_QEMU_FW_CFG              = FALSE
+  DEFINE ENABLE_RNG                      = FALSE
+  DEFINE ENABLE_ACPI                     = FALSE
+  DEFINE ENABLE_SETUP_UI                 = FALSE
+  DEFINE ENABLE_RAM_DISK                 = FALSE
+  DEFINE ENABLE_UDF                      = FALSE
+  DEFINE ENABLE_TIMESTAMP                = FALSE
+  DEFINE ENABLE_GIC_V2                   = FALSE
+  DEFINE ENABLE_VIRTIO_FS                = FALSE
+  DEFINE ENABLE_VIRTIO_NET               = FALSE
+  DEFINE ENABLE_VIRTIO_INPUT             = FALSE
+!else
+  DEFINE TTY_TERMINAL                    = FALSE
+!endif
 
   #
   # Network definition
@@ -51,15 +84,26 @@
   #
   # Defines for _SUPPORTED values, allowing to identify supported features.
   #
+!if $(KRUN) == TRUE
+  DEFINE SECURE_BOOT_ENABLE_SUPPORTED              = FALSE
+  DEFINE TPM2_ENABLE_SUPPORTED                     = FALSE
+  DEFINE NETWORK_TLS_ENABLE_SUPPORTED              = FALSE
+  DEFINE QEMU_PV_VARS_SUPPORTED                    = FALSE
+!else
   DEFINE SECURE_BOOT_ENABLE_SUPPORTED              = TRUE
   DEFINE TPM2_ENABLE_SUPPORTED                     = TRUE
   DEFINE NETWORK_TLS_ENABLE_SUPPORTED              = TRUE
   DEFINE QEMU_PV_VARS_SUPPORTED                    = TRUE
+!endif
 
 # This comes at the beginning of includes to pick all relevant defines early on.
 !include ArmVirtPkg/ArmVirtStackCookies.dsc.inc
 
 !include NetworkPkg/NetworkDefines.dsc.inc
+
+!if $(NETWORK_ENABLE) == FALSE
+  DEFINE ENABLE_VIRTIO_NET               = FALSE
+!endif
 
 !include MdePkg/MdeLibs.dsc.inc
 
@@ -68,16 +112,22 @@
 !include ArmVirtPkg/ArmVirt.dsc.inc
 
 [LibraryClasses.common]
+!if $(ENABLE_CCA) == TRUE
   ArmMmuLib|UefiCpuPkg/Library/ArmMmuLib/ArmMmuBaseLibCca.inf
+!endif
   ArmTransferListLib|MdePkg/Library/ArmTransferListLib/ArmTransferListLib.inf
 
+!if $(ENABLE_QEMU_FW_CFG) == TRUE
   QemuFwCfgLib|OvmfPkg/Library/QemuFwCfgLib/QemuFwCfgMmioDxeLib.inf
+!endif
   QemuFwCfgS3Lib|OvmfPkg/Library/QemuFwCfgS3Lib/BaseQemuFwCfgS3LibNull.inf
   QemuFwCfgSimpleParserLib|OvmfPkg/Library/QemuFwCfgSimpleParserLib/QemuFwCfgSimpleParserLib.inf
   QemuLoadImageLib|OvmfPkg/Library/GenericQemuLoadImageLib/GenericQemuLoadImageLib.inf
 
+!if $(FLASH_BACKED_RUNTIME_VARIABLE) == TRUE
   VirtNorFlashDeviceLib|OvmfPkg/Library/VirtNorFlashDeviceLib/VirtNorFlashDeviceLib.inf
   VirtNorFlashPlatformLib|OvmfPkg/Library/FdtNorFlashQemuLib/FdtNorFlashQemuLib.inf
+!endif
 
   PlatformBootManagerLib|OvmfPkg/Library/PlatformBootManagerLibLight/PlatformBootManagerLib.inf
   PlatformBmPrintScLib|OvmfPkg/Library/PlatformBmPrintScLib/PlatformBmPrintScLib.inf
@@ -104,21 +154,31 @@
 !endif
 
   ArmPlatformLib|ArmVirtPkg/Library/ArmPlatformLibQemu/ArmPlatformLibQemu.inf
+!if $(ENABLE_CCA) == TRUE
   BlobVerifierLib|ArmVirtPkg/Library/BlobVerifierLibArmCca/BlobVerifierLibArmCca.inf
+!else
+  BlobVerifierLib|OvmfPkg/Library/BlobVerifierLibNull/BlobVerifierLibNull.inf
+!endif
 
 [LibraryClasses.common.PEIM]
   ArmVirtMemInfoLib|ArmVirtPkg/Library/QemuVirtMemInfoLib/QemuVirtMemInfoPeiLib.inf
   ArmMonitorLib|ArmVirtPkg/Library/ArmVirtMonitorPeiLib/ArmVirtMonitorPeiLib.inf
   FdtLib|MdePkg/Library/BaseFdtLib/BaseFdtLib.inf
   Tpm2DeviceLib|SecurityPkg/Library/Tpm2DeviceLibDTpm/Tpm2DeviceLibDTpm.inf
+!if $(ENABLE_QEMU_FW_CFG) == TRUE
   QemuFwCfgLib|OvmfPkg/Library/QemuFwCfgLib/QemuFwCfgMmioPeiLib.inf
+!endif
 !if $(DEBUG_TO_MEM)
   MemDebugLogLib|OvmfPkg/Library/MemDebugLogLib/MemDebugLogPeiCoreLib.inf
 !else
   MemDebugLogLib|OvmfPkg/Library/MemDebugLogLib/MemDebugLogLibNull.inf
 !endif
 
+!if $(ENABLE_CCA) == TRUE
   ArmMmuLib|UefiCpuPkg/Library/ArmMmuLib/ArmMmuPeiLibCca.inf
+!else
+  ArmMmuLib|UefiCpuPkg/Library/ArmMmuLib/ArmMmuPeiLib.inf
+!endif
   BaseCryptLib|CryptoPkg/Library/BaseCryptLib/PeiCryptLib.inf
 
 [LibraryClasses.common.DXE_DRIVER]
@@ -143,12 +203,12 @@
 ################################################################################
 
 [PcdsFeatureFlag.common]
-  gUefiOvmfPkgTokenSpaceGuid.PcdQemuBootOrderPciTranslation|TRUE
+  gUefiOvmfPkgTokenSpaceGuid.PcdQemuBootOrderPciTranslation|$(ENABLE_PCI)
   gUefiOvmfPkgTokenSpaceGuid.PcdQemuBootOrderMmioTranslation|TRUE
 
   ## If TRUE, Graphics Output Protocol will be installed on virtual handle created by ConsplitterDxe.
   #  It could be set FALSE to save size.
-  gEfiMdeModulePkgTokenSpaceGuid.PcdConOutGopSupport|TRUE
+  gEfiMdeModulePkgTokenSpaceGuid.PcdConOutGopSupport|$(ENABLE_VIDEO)
 
   gEfiMdeModulePkgTokenSpaceGuid.PcdTurnOffUsbLegacySupport|TRUE
 
@@ -165,8 +225,16 @@
   gUefiOvmfPkgTokenSpaceGuid.PcdOvmfFirmwareFdSize|$(FD_SIZE)
 
   gArmPlatformTokenSpaceGuid.PcdCPUCoresStackBase|0x4007c000
+!if $(FLASH_BACKED_RUNTIME_VARIABLE) == FALSE
+  gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvStoreReserved|0
+!endif
   gEfiMdeModulePkgTokenSpaceGuid.PcdMaxVariableSize|0x2000
   gEfiMdeModulePkgTokenSpaceGuid.PcdMaxAuthVariableSize|0x2800
+
+!if $(KRUN) == TRUE
+  # SMBIOS 3.0 staging address provided by libkrun
+  gUefiOvmfPkgTokenSpaceGuid.PcdCloudHvSmbiosBaseAddress|0x4000F000
+!endif
 
   #
   # ARM PrimeCell
@@ -211,7 +279,9 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdSetNxForStack|TRUE
 
   gEfiMdePkgTokenSpaceGuid.PcdReportStatusCodePropertyMask|3
+!if $(BUILD_SHELL) == TRUE
   gEfiShellPkgTokenSpaceGuid.PcdShellFileOperationSize|0x20000
+!endif
 
   # Shadowing PEI modules is absolutely pointless when the NOR flash is emulated
   gEfiMdeModulePkgTokenSpaceGuid.PcdShadowPeimOnBoot|FALSE
@@ -231,11 +301,18 @@
 [PcdsDynamicDefault.common]
   gEfiMdePkgTokenSpaceGuid.PcdPlatformBootTimeOut|0
 
+!if $(FLASH_BACKED_RUNTIME_VARIABLE) == TRUE
   # Define PCD for emulating runtime variable storage when CFI flash is absent
   gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable|FALSE
+!endif
 
   ## PL031 RealTimeClock
   gArmPlatformTokenSpaceGuid.PcdPL031RtcBase|0x0
+
+!if $(KRUN) == TRUE
+  # Reuse CloudHv SMBIOS discovery in OvmfPkg/SmbiosPlatformDxe at PcdCloudHvSmbiosBaseAddress
+  gUefiOvmfPkgTokenSpaceGuid.PcdOvmfHostBridgePciDevId|0x0D57
+!endif
 
   #
   # SMBIOS entry point version
@@ -344,16 +421,20 @@
   #
   # Architectural Protocols
   #
+!if $(FLASH_BACKED_RUNTIME_VARIABLE) == TRUE
   MdeModulePkg/Universal/FaultTolerantWriteDxe/FaultTolerantWriteDxe.inf {
     <LibraryClasses>
       NULL|EmbeddedPkg/Library/NvVarStoreFormattedLib/NvVarStoreFormattedLib.inf
   }
+!endif
   EmbeddedPkg/RealTimeClockRuntimeDxe/RealTimeClockRuntimeDxe.inf {
     <LibraryClasses>
       NULL|ArmVirtPkg/Library/ArmVirtPL031FdtClientLib/ArmVirtPL031FdtClientLib.inf
   }
 
+!if $(ENABLE_RNG) == TRUE
   SecurityPkg/RandomNumberGenerator/RngDxe/RngDxe.inf
+!endif
 
   #
   # Status Code Routing
@@ -363,12 +444,16 @@
   #
   # Platform Driver
   #
+!if $(FLASH_BACKED_RUNTIME_VARIABLE) == TRUE
   ArmVirtPkg/QemuPlatformDxe/QemuPlatformDxe.inf
+!endif
   OvmfPkg/VirtioSerialDxe/VirtioSerial.inf {
     <PcdsFixedAtBuild>
       gEfiMdePkgTokenSpaceGuid.PcdDebugPrintErrorLevel|0
   }
+!if $(ENABLE_VIRTIO_INPUT) == TRUE
   OvmfPkg/VirtioInputDxe/VirtioInput.inf
+!endif
 
   #
   # MP Services
@@ -378,10 +463,16 @@
 !endif
 
   MdeModulePkg/Application/BootManagerMenuApp/BootManagerMenuApp.inf
+!if $(ENABLE_QEMU_FW_CFG) == TRUE
   OvmfPkg/QemuKernelLoaderFsDxe/QemuKernelLoaderFsDxe.inf {
     <LibraryClasses>
+!if $(ENABLE_CCA) == TRUE
       NULL|ArmVirtPkg/Library/BlobVerifierLibArmCca/BlobVerifierLibArmCca.inf
+!else
+      NULL|OvmfPkg/Library/BlobVerifierLibNull/BlobVerifierLibNull.inf
+!endif
   }
+!endif
 
   #
   # Networking stack
@@ -392,36 +483,50 @@
   #
   # NVME Driver
   #
+!if $(ENABLE_NVME) == TRUE
   MdeModulePkg/Bus/Pci/NvmExpressDxe/NvmExpressDxe.inf
+!endif
 
   #
   # SMBIOS Support
   #
+!if $(KRUN) == TRUE
+  MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
+!else
   MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf {
     <LibraryClasses>
       NULL|OvmfPkg/Library/SmbiosVersionLib/DetectSmbiosVersionLib.inf
   }
+!endif
   OvmfPkg/SmbiosPlatformDxe/SmbiosPlatformDxe.inf
 
   #
   # PCI support
   #
+!if $(ENABLE_PCI) == TRUE
   MdeModulePkg/Bus/Pci/PciHostBridgeDxe/PciHostBridgeDxe.inf
+!endif
 
   #
   # Video support
   #
+!if $(ENABLE_VIDEO) == TRUE
   OvmfPkg/QemuRamfbDxe/QemuRamfbDxe.inf
   OvmfPkg/QemuVideoDxe/QemuVideoDxe.inf
   OvmfPkg/VirtioGpuDxe/VirtioGpu.inf
   OvmfPkg/PlatformDxe/Platform.inf
+!endif
 
+!if $(ENABLE_USB) == TRUE
 !include OvmfPkg/Include/Dsc/UsbComponents.dsc.inc
+!endif
 
   #
   # Hash2 Protocol Support
   #
+!if $(ENABLE_HASH2) == TRUE
   SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf
+!endif
 
   #
   # TPM2 support
@@ -448,12 +553,21 @@
   #
   OvmfPkg/PlatformHasAcpiDtDxe/PlatformHasAcpiDtDxe.inf
 [Components.AARCH64]
+!if $(ENABLE_ACPI) == TRUE
   MdeModulePkg/Universal/Acpi/BootGraphicsResourceTableDxe/BootGraphicsResourceTableDxe.inf
+!if $(ENABLE_QEMU_FW_CFG) == TRUE
+!if $(ENABLE_PCI) == TRUE
   OvmfPkg/AcpiPlatformDxe/AcpiPlatformDxe.inf {
     <LibraryClasses>
       NULL|OvmfPkg/Fdt/FdtPciPcdProducerLib/FdtPciPcdProducerLib.inf
   }
+!else
+  OvmfPkg/AcpiPlatformDxe/AcpiPlatformDxe.inf
+!endif
+!endif
+!endif
 
+!if $(ENABLE_CCA) == TRUE
   #
   # Realm Aperture Management
   #
@@ -463,3 +577,6 @@
   # IoMMU support for Arm CCA
   #
   ArmVirtPkg/ArmCcaIoMmuDxe/ArmCcaIoMmuDxe.inf
+!elseif $(ENABLE_QEMU_FW_CFG) == TRUE || $(ENABLE_PCI) == TRUE
+  OvmfPkg/IoMmuAbsentDxe/IoMmuAbsentDxe.inf
+!endif

@@ -14,24 +14,110 @@
   #
   # Shell can be useful for debugging but should not be enabled for production
   #
+!ifndef BUILD_SHELL
   DEFINE BUILD_SHELL             = TRUE
+!endif
 
   DEFINE DEBUG_PRINT_ERROR_LEVEL = 0x8000004F
 
+!ifndef ENABLE_VIRTIO
 !if $(PLAT_XEN) == TRUE
   DEFINE ENABLE_VIRTIO           = FALSE
-  DEFINE ENABLE_SCSI             = FALSE
-  DEFINE ENABLE_PCI              = FALSE
 !else
   DEFINE ENABLE_VIRTIO           = TRUE
-  DEFINE ENABLE_SCSI             = TRUE
-  DEFINE ENABLE_PCI              = TRUE
+!endif
 !endif
 
+!ifndef ENABLE_VIRTIO_FS
+!if $(ENABLE_VIRTIO) == TRUE && $(PLAT_KVMTOOL) == FALSE
+  DEFINE ENABLE_VIRTIO_FS        = TRUE
+!else
+  DEFINE ENABLE_VIRTIO_FS        = FALSE
+!endif
+!endif
+
+!ifndef ENABLE_VIRTIO_NET
+  DEFINE ENABLE_VIRTIO_NET       = $(ENABLE_VIRTIO)
+!endif
+
+!ifndef ENABLE_VIRTIO_INPUT
+  DEFINE ENABLE_VIRTIO_INPUT     = $(ENABLE_VIRTIO)
+!endif
+
+!ifndef ENABLE_SCSI
+!if $(PLAT_XEN) == TRUE
+  DEFINE ENABLE_SCSI             = FALSE
+!else
+  DEFINE ENABLE_SCSI             = TRUE
+!endif
+!endif
+
+!ifndef ENABLE_PCI
+!if $(PLAT_XEN) == TRUE
+  DEFINE ENABLE_PCI              = FALSE
+!else
+  DEFINE ENABLE_PCI              = TRUE
+!endif
+!endif
+
+!ifndef ENABLE_NVME
+  DEFINE ENABLE_NVME             = $(ENABLE_PCI)
+!endif
+
+!ifndef ENABLE_VIDEO
+  DEFINE ENABLE_VIDEO            = TRUE
+!endif
+
+!ifndef ENABLE_USB
+  DEFINE ENABLE_USB              = $(ENABLE_PCI)
+!endif
+
+!ifndef ENABLE_CCA
+  DEFINE ENABLE_CCA              = TRUE
+!endif
+
+!ifndef ENABLE_HASH2
+  DEFINE ENABLE_HASH2            = TRUE
+!endif
+
+!ifndef ENABLE_QEMU_FW_CFG
+  DEFINE ENABLE_QEMU_FW_CFG      = TRUE
+!endif
+
+!ifndef ENABLE_RNG
+  DEFINE ENABLE_RNG              = TRUE
+!endif
+
+!ifndef ENABLE_ACPI
+  DEFINE ENABLE_ACPI             = TRUE
+!endif
+
+!ifndef ENABLE_SETUP_UI
+  DEFINE ENABLE_SETUP_UI         = TRUE
+!endif
+
+!ifndef ENABLE_RAM_DISK
+  DEFINE ENABLE_RAM_DISK         = TRUE
+!endif
+
+!ifndef ENABLE_UDF
+  DEFINE ENABLE_UDF              = TRUE
+!endif
+
+!ifndef ENABLE_TIMESTAMP
+  DEFINE ENABLE_TIMESTAMP        = TRUE
+!endif
+
+!ifndef ENABLE_GIC_V2
+  DEFINE ENABLE_GIC_V2           = TRUE
+!endif
+
+!ifndef FLASH_BACKED_RUNTIME_VARIABLE
 !if $(PLAT_CLOUD_HV) == TRUE || $(PLAT_XEN) == TRUE
   DEFINE FLASH_BACKED_RUNTIME_VARIABLE   = FALSE
 !else
   DEFINE FLASH_BACKED_RUNTIME_VARIABLE   = TRUE
+!endif
 !endif
 
   #
@@ -51,8 +137,14 @@
 !endif
 
 # Various builds now exceed 2MB so choose 3MB as the default.
+!ifndef FD_SIZE_IN_MB
 DEFINE FD_SIZE_IN_MB    = 3
+!endif
 
+!if $(FD_SIZE_IN_MB) == 1
+  DEFINE FD_SIZE          = 0x100000
+  DEFINE FD_NUM_BLOCKS    = 0x100
+!endif
 !if $(FD_SIZE_IN_MB) == 2
   DEFINE FD_SIZE          = 0x200000
   DEFINE FD_NUM_BLOCKS    = 0x200
@@ -511,11 +603,11 @@ DEFINE FD_SIZE_IN_MB    = 3
   #
   # PCI settings
   #
-!if $(ENABLE_PCI)
   ## If TRUE, OvmfPkg/AcpiPlatformDxe will not wait for PCI
   #  enumeration to complete before installing ACPI tables.
   gEfiMdeModulePkgTokenSpaceGuid.PcdPciDisableBusEnumeration|TRUE
 
+!if $(ENABLE_PCI)
   # set PcdPciExpressBaseAddress to MAX_UINT64, which signifies that this
   # PCD and PcdPciDisableBusEnumeration above have not been assigned yet
   gEfiMdePkgTokenSpaceGuid.PcdPciExpressBaseAddress|0xFFFFFFFFFFFFFFFF
@@ -527,15 +619,19 @@ DEFINE FD_SIZE_IN_MB    = 3
   #
   # Ramdisk support
   #
+!if $(ENABLE_RAM_DISK) == TRUE
   MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf
+!endif
 
 !include OvmfPkg/Include/Dsc/ShellComponents.dsc.inc
 
   ArmVirtPkg/Library/ArmVirtGicPlatformDxe/ArmVirtGicPlatformDxe.inf
+!if $(ENABLE_GIC_V2) == TRUE
   ArmPkg/Drivers/ArmGicDxe/ArmGicV2Dxe.inf {
     <LibraryClasses>
       NULL|ArmVirtPkg/Library/ArmGicDepexLib/ArmGicV2DepexLib.inf
   }
+!endif
   ArmPkg/Drivers/ArmGicDxe/ArmGicDxe.inf {
     <LibraryClasses>
       NULL|ArmVirtPkg/Library/ArmGicDepexLib/ArmGicV3DepexLib.inf
@@ -554,7 +650,9 @@ DEFINE FD_SIZE_IN_MB    = 3
   MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf
   MdeModulePkg/Universal/MonotonicCounterRuntimeDxe/MonotonicCounterRuntimeDxe.inf
   MdeModulePkg/Universal/WatchdogTimerDxe/WatchdogTimer.inf
+!if $(ENABLE_TIMESTAMP) == TRUE
   MdeModulePkg/Universal/TimestampDxe/TimestampDxe.inf
+!endif
   MdeModulePkg/Universal/Metronome/Metronome.inf
 !if $(SECURE_BOOT_ENABLE) == TRUE
   MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf {
@@ -620,7 +718,9 @@ DEFINE FD_SIZE_IN_MB    = 3
   MdeModulePkg/Universal/SerialDxe/SerialDxe.inf
 !if $(PLAT_XEN) == FALSE
   MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf
+!if $(ENABLE_VIDEO) == TRUE
   MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf
+!endif
 !endif
 
   #
@@ -630,8 +730,10 @@ DEFINE FD_SIZE_IN_MB    = 3
   MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
   MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
   FatPkg/EnhancedFatDxe/Fat.inf
+!if $(ENABLE_UDF) == TRUE
   MdeModulePkg/Universal/Disk/UdfDxe/UdfDxe.inf
-!if $(ENABLE_VIRTIO) && $(PLAT_KVMTOOL) == FALSE
+!endif
+!if $(ENABLE_VIRTIO_FS) == TRUE
   OvmfPkg/VirtioFsDxe/VirtioFsDxe.inf
 !endif
 
@@ -647,8 +749,12 @@ DEFINE FD_SIZE_IN_MB    = 3
 
   OvmfPkg/Fdt/HighMemDxe/HighMemDxe.inf
   OvmfPkg/VirtioBlkDxe/VirtioBlk.inf
+!if $(ENABLE_SCSI) == TRUE
   OvmfPkg/VirtioScsiDxe/VirtioScsi.inf
+!endif
+!if $(ENABLE_VIRTIO_NET) == TRUE
   OvmfPkg/VirtioNetDxe/VirtioNet.inf
+!endif
   OvmfPkg/VirtioRngDxe/VirtioRng.inf
 !endif
 
@@ -660,9 +766,10 @@ DEFINE FD_SIZE_IN_MB    = 3
       DevicePathLib|MdePkg/Library/UefiDevicePathLib/UefiDevicePathLib.inf
       PcdLib|MdePkg/Library/BasePcdLibNull/BasePcdLibNull.inf
   }
+  MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
+!if $(ENABLE_SETUP_UI) == TRUE
   MdeModulePkg/Universal/DisplayEngineDxe/DisplayEngineDxe.inf
   MdeModulePkg/Universal/SetupBrowserDxe/SetupBrowserDxe.inf
-  MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
   MdeModulePkg/Application/UiApp/UiApp.inf {
     <LibraryClasses>
       NULL|MdeModulePkg/Library/DeviceManagerUiLib/DeviceManagerUiLib.inf
@@ -671,6 +778,9 @@ DEFINE FD_SIZE_IN_MB    = 3
   }
 !if $(PLAT_XEN) == FALSE
   MdeModulePkg/Universal/DriverHealthManagerDxe/DriverHealthManagerDxe.inf
+!endif
+!endif
+!if $(PLAT_XEN) == FALSE && $(ENABLE_VIDEO) == TRUE
   MdeModulePkg/Logo/LogoDxe.inf
 !endif
 
@@ -689,10 +799,12 @@ DEFINE FD_SIZE_IN_MB    = 3
   #
   # ACPI Support
   #
+!if $(ENABLE_ACPI) == TRUE
   MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf {
     <LibraryClasses>
       NULL|EmbeddedPkg/Library/PlatformHasAcpiLib/PlatformHasAcpiLib.inf
   }
+!endif
 
   #
   # PCI support
