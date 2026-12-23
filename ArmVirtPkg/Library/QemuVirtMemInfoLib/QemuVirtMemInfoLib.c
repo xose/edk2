@@ -187,17 +187,15 @@ ArmVirtGetMemoryMap (
   // DebugLib uses the other one.
   RetStatus = FdtSerialGetPorts (DeviceTreeBase, "arm,pl011", &Ports);
   if (RETURN_ERROR (RetStatus)) {
-    ASSERT_RETURN_ERROR (RetStatus);
-    return;
+    Ports.NumberOfPorts = 0;
   }
 
+  FwCfgBase = 0;
+  FwCfgSize = 0;
   RetStatus = GetFwCfgMmioRegion (DeviceTreeBase, &FwCfgBase, &FwCfgSize);
-  if (RETURN_ERROR (RetStatus) ||
-      (FwCfgBase == 0) ||
-      (FwCfgSize == 0))
-  {
-    ASSERT_RETURN_ERROR (RetStatus);
-    return;
+  if (RETURN_ERROR (RetStatus)) {
+    FwCfgBase = 0;
+    FwCfgSize = 0;
   }
 
   VirtualMemoryTable = AllocatePool (
@@ -248,17 +246,19 @@ ArmVirtGetMemoryMap (
     Idx++;
   }
 
-  // Map the fw_cfg MMIO region
-  MappingBase = FwCfgBase & ~(UINT64)EFI_PAGE_MASK;
-  MappingSize = EFI_PAGES_TO_SIZE (
-                  EFI_SIZE_TO_PAGES (FwCfgBase - MappingBase + FwCfgSize)
-                  );
-  VirtualMemoryTable[Idx].PhysicalBase = (MappingBase | DevMapBit);
-  VirtualMemoryTable[Idx].VirtualBase  = MappingBase;
-  VirtualMemoryTable[Idx].Length       = MappingSize;
-  VirtualMemoryTable[Idx].Attributes   = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
-  LOG_MEM_MAP ("FwCfg");
-  Idx++;
+  if ((FwCfgBase != 0) && (FwCfgSize != 0)) {
+    // Map the fw_cfg MMIO region
+    MappingBase = FwCfgBase & ~(UINT64)EFI_PAGE_MASK;
+    MappingSize = EFI_PAGES_TO_SIZE (
+                    EFI_SIZE_TO_PAGES (FwCfgBase - MappingBase + FwCfgSize)
+                    );
+    VirtualMemoryTable[Idx].PhysicalBase = (MappingBase | DevMapBit);
+    VirtualMemoryTable[Idx].VirtualBase  = MappingBase;
+    VirtualMemoryTable[Idx].Length       = MappingSize;
+    VirtualMemoryTable[Idx].Attributes   = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
+    LOG_MEM_MAP ("FwCfg");
+    Idx++;
+  }
 
   // End of Table
   ZeroMem (&VirtualMemoryTable[Idx], sizeof (ARM_MEMORY_REGION_DESCRIPTOR));
