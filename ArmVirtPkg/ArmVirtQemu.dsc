@@ -322,6 +322,14 @@
   gUefiOvmfPkgTokenSpaceGuid.PcdQemuSmbiosValidated|FALSE
 
 !include OvmfPkg/Include/Dsc/OvmfDisplayPcds.dsc.inc
+!if $(ENABLE_VIDEO) == FALSE
+  # Without a GOP device, ConSplitterDxe would otherwise pick TerminalDxe's
+  # largest hardcoded mode (240x56) when PcdConOutRow/Column are 0.
+  gEfiMdeModulePkgTokenSpaceGuid.PcdConOutRow|25
+  gEfiMdeModulePkgTokenSpaceGuid.PcdConOutColumn|80
+  gEfiMdeModulePkgTokenSpaceGuid.PcdSetupConOutRow|25
+  gEfiMdeModulePkgTokenSpaceGuid.PcdSetupConOutColumn|80
+!endif
 
 !include NetworkPkg/NetworkDynamicPcds.dsc.inc
 
