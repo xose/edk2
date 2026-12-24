@@ -21,7 +21,7 @@ Options:
   -b, --target TARGET   Build target: RELEASE (default), DEBUG, or NOOPT
   -t, --toolchain TAG   EDK2 toolchain tag (default: GCC)
   -j, --jobs N          Parallel build jobs (default: nproc)
-  -s, --secure          Enable QEMU_PV_VARS and Secure Boot
+  -s, --secure          Enable QEMU_PV_VARS, Secure Boot, and TPM2
   --rebuild-tools       Force rebuilding EDK2 BaseTools
   -h, --help            Show this help message
 
@@ -146,8 +146,9 @@ if [[ "$SECURE_BOOT" -eq 1 ]]; then
   BUILD_FLAGS+=(
     -D QEMU_PV_VARS=TRUE
     -D SECURE_BOOT_ENABLE=TRUE
+    -D TPM2_ENABLE=TRUE
   )
-  echo "==> Building ArmVirtKrun (${BUILD_TARGET}, ${TOOLCHAIN}, secure boot + QEMU_PV_VARS)"
+  echo "==> Building ArmVirtKrun (${BUILD_TARGET}, ${TOOLCHAIN}, secure boot + QEMU_PV_VARS + TPM2)"
 else
   echo "==> Building ArmVirtKrun (${BUILD_TARGET}, ${TOOLCHAIN})"
 fi

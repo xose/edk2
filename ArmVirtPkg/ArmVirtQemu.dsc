@@ -86,7 +86,7 @@
   #
 !if $(KRUN) == TRUE
   DEFINE SECURE_BOOT_ENABLE_SUPPORTED              = TRUE
-  DEFINE TPM2_ENABLE_SUPPORTED                     = FALSE
+  DEFINE TPM2_ENABLE_SUPPORTED                     = TRUE
   DEFINE NETWORK_TLS_ENABLE_SUPPORTED              = FALSE
   DEFINE QEMU_PV_VARS_SUPPORTED                    = TRUE
 !else
