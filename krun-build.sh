@@ -8,6 +8,7 @@ BUILD_TARGET="${BUILD_TARGET:-RELEASE}"
 TOOLCHAIN="${TOOLCHAIN:-GCC}"
 JOBS="${JOBS:-$(nproc)}"
 REBUILD_TOOLS=0
+SECURE_BOOT=0
 EXTRA_BUILD_ARGS=()
 
 usage() {
@@ -20,6 +21,7 @@ Options:
   -b, --target TARGET   Build target: RELEASE (default), DEBUG, or NOOPT
   -t, --toolchain TAG   EDK2 toolchain tag (default: GCC)
   -j, --jobs N          Parallel build jobs (default: nproc)
+  -s, --secure          Enable QEMU_PV_VARS and Secure Boot
   --rebuild-tools       Force rebuilding EDK2 BaseTools
   -h, --help            Show this help message
 
@@ -33,6 +35,7 @@ Environment overrides:
 
 Examples:
   $(basename "$0")
+  $(basename "$0") --secure
   $(basename "$0") -b DEBUG
   $(basename "$0") -b DEBUG -- -D BUILD_SHELL=TRUE -D FD_SIZE_IN_MB=2
 EOF
@@ -51,6 +54,10 @@ while [[ $# -gt 0 ]]; do
     -j|--jobs)
       JOBS="$2"
       shift 2
+      ;;
+    -s|--secure)
+      SECURE_BOOT=1
+      shift
       ;;
     --rebuild-tools)
       REBUILD_TOOLS=1
@@ -132,7 +139,18 @@ setup_edk2() {
 }
 setup_edk2
 
-echo "==> Building ArmVirtKrun (${BUILD_TARGET}, ${TOOLCHAIN})"
+BUILD_FLAGS=(
+  -D KRUN=TRUE
+)
+if [[ "$SECURE_BOOT" -eq 1 ]]; then
+  BUILD_FLAGS+=(
+    -D QEMU_PV_VARS=TRUE
+    -D SECURE_BOOT_ENABLE=TRUE
+  )
+  echo "==> Building ArmVirtKrun (${BUILD_TARGET}, ${TOOLCHAIN}, secure boot + QEMU_PV_VARS)"
+else
+  echo "==> Building ArmVirtKrun (${BUILD_TARGET}, ${TOOLCHAIN})"
+fi
 echo "    SOURCE_DATE_EPOCH = ${SOURCE_DATE_EPOCH}"
 echo "    FIRMWARE_VER      = ${FIRMWARE_VER}"
 echo "    FIRMWARE_VENDOR   = ${FIRMWARE_VENDOR}"
@@ -145,7 +163,7 @@ build \
   -b "$BUILD_TARGET" \
   -p ArmVirtPkg/ArmVirtQemu.dsc \
   -n "$JOBS" \
-  -D KRUN=TRUE \
+  "${BUILD_FLAGS[@]}" \
   -D "FIRMWARE_VER=${FIRMWARE_VER}" \
   --pcd "gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor=L${FIRMWARE_VENDOR}" \
   --pcd "gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareReleaseDateString=L${FIRMWARE_DATE}" \

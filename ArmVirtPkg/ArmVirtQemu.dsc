@@ -85,10 +85,10 @@
   # Defines for _SUPPORTED values, allowing to identify supported features.
   #
 !if $(KRUN) == TRUE
-  DEFINE SECURE_BOOT_ENABLE_SUPPORTED              = FALSE
+  DEFINE SECURE_BOOT_ENABLE_SUPPORTED              = TRUE
   DEFINE TPM2_ENABLE_SUPPORTED                     = FALSE
   DEFINE NETWORK_TLS_ENABLE_SUPPORTED              = FALSE
-  DEFINE QEMU_PV_VARS_SUPPORTED                    = FALSE
+  DEFINE QEMU_PV_VARS_SUPPORTED                    = TRUE
 !else
   DEFINE SECURE_BOOT_ENABLE_SUPPORTED              = TRUE
   DEFINE TPM2_ENABLE_SUPPORTED                     = TRUE
@@ -225,7 +225,7 @@
   gUefiOvmfPkgTokenSpaceGuid.PcdOvmfFirmwareFdSize|$(FD_SIZE)
 
   gArmPlatformTokenSpaceGuid.PcdCPUCoresStackBase|0x4007c000
-!if $(FLASH_BACKED_RUNTIME_VARIABLE) == FALSE
+!if $(FLASH_BACKED_RUNTIME_VARIABLE) == FALSE && $(QEMU_PV_VARS) == FALSE
   gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvStoreReserved|0
 !endif
   gEfiMdeModulePkgTokenSpaceGuid.PcdMaxVariableSize|0x2000

@@ -567,7 +567,7 @@ DEFINE FD_SIZE_IN_MB    = 3
   gEfiMdeModulePkgTokenSpaceGuid.PcdMaxVolatileVariableSize|0x40000
 !endif
 
-!if $(FLASH_BACKED_RUNTIME_VARIABLE) == FALSE
+!if $(FLASH_BACKED_RUNTIME_VARIABLE) == FALSE && $(QEMU_PV_VARS) != TRUE
   gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable|TRUE
 !endif
 
@@ -663,8 +663,12 @@ DEFINE FD_SIZE_IN_MB    = 3
       NULL|SecurityPkg/Library/DxeTpm2MeasureBootLib/DxeTpm2MeasureBootLib.inf
 !endif
   }
+!if $(ENABLE_SETUP_UI) == TRUE
   SecurityPkg/VariableAuthenticated/SecureBootConfigDxe/SecureBootConfigDxe.inf
+!endif
+!if $(BUILD_SHELL) == TRUE
   OvmfPkg/EnrollDefaultKeys/EnrollDefaultKeys.inf
+!endif
 !else
   MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
 !endif
@@ -685,11 +689,10 @@ DEFINE FD_SIZE_IN_MB    = 3
   #
   # Runtime variable
   #
-!if $(FLASH_BACKED_RUNTIME_VARIABLE)
 !if $(QEMU_PV_VARS)
   OvmfPkg/VirtMmCommunicationDxe/VirtMmCommunication.inf
   MdeModulePkg/Universal/Variable/RuntimeDxe/VariableSmmRuntimeDxe.inf
-!else # QEMU_PV_VARS
+!elseif $(FLASH_BACKED_RUNTIME_VARIABLE)
   MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf {
     <LibraryClasses>
       NULL|MdeModulePkg/Library/VarCheckUefiLib/VarCheckUefiLib.inf
@@ -697,17 +700,18 @@ DEFINE FD_SIZE_IN_MB    = 3
       # don't use unaligned CopyMem () on the UEFI varstore NOR flash region
       BaseMemoryLib|MdePkg/Library/BaseMemoryLib/BaseMemoryLib.inf
   }
-!endif # QEMU_PV_VARS
-
-  OvmfPkg/VirtNorFlashDxe/VirtNorFlashDxe.inf {
-    <LibraryClasses>
-      # don't use unaligned CopyMem () on the UEFI varstore NOR flash region
-      BaseMemoryLib|MdePkg/Library/BaseMemoryLib/BaseMemoryLib.inf
-  }
 !else # FLASH_BACKED_RUNTIME_VARIABLE
   MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf {
     <LibraryClasses>
       NULL|MdeModulePkg/Library/VarCheckUefiLib/VarCheckUefiLib.inf
+  }
+!endif # QEMU_PV_VARS
+
+!if $(FLASH_BACKED_RUNTIME_VARIABLE)
+  OvmfPkg/VirtNorFlashDxe/VirtNorFlashDxe.inf {
+    <LibraryClasses>
+      # don't use unaligned CopyMem () on the UEFI varstore NOR flash region
+      BaseMemoryLib|MdePkg/Library/BaseMemoryLib/BaseMemoryLib.inf
   }
 !endif
 
