@@ -185,6 +185,18 @@ VirtioSerialRingGetBuffer (
 // VirtioSerialPort.c
 //
 
+UINT16
+EFIAPI
+VirtioSerialPortRx (
+  IN UINT32  PortId
+  );
+
+UINT16
+EFIAPI
+VirtioSerialPortTx (
+  IN UINT32  PortId
+  );
+
 EFI_STATUS
 EFIAPI
 VirtioSerialPortAdd (

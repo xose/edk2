@@ -47,9 +47,9 @@ UART_DEVICE_PATH  mUartDevNode = {
   8, 1, 1 // 8n1
 };
 
-STATIC
 UINT16
-PortRx (
+EFIAPI
+VirtioSerialPortRx (
   IN UINT32  PortId
   )
 {
@@ -62,9 +62,9 @@ PortRx (
   return VIRTIO_SERIAL_Q_RX_PORT0;
 }
 
-STATIC
 UINT16
-PortTx (
+EFIAPI
+VirtioSerialPortTx (
   IN UINT32  PortId
   )
 {
@@ -102,7 +102,7 @@ VirtioSerialIoWriteFlush (
     DEBUG ((DEBUG_VERBOSE, "%a:%d: WriteFlush %d\n", __func__, __LINE__, SerialIo->WriteOffset));
     VirtioSerialRingSendBuffer (
       SerialIo->Dev,
-      PortTx (SerialIo->PortId),
+      VirtioSerialPortTx (SerialIo->PortId),
       SerialIo->WriteBuffer,
       SerialIo->WriteOffset,
       TRUE
@@ -169,7 +169,7 @@ VirtioSerialIoGetControl (
     HaveData = TRUE;
   } else if (VirtioSerialRingHasBuffer (
                SerialIo->Dev,
-               PortRx (SerialIo->PortId)
+               VirtioSerialPortRx (SerialIo->PortId)
                ))
   {
     // have unread buffers in rx ring
@@ -202,7 +202,7 @@ VirtioSerialIoWrite (
     return EFI_SUCCESS;
   }
 
-  VirtioSerialRingClearTx (SerialIo->Dev, PortTx (SerialIo->PortId));
+  VirtioSerialRingClearTx (SerialIo->Dev, VirtioSerialPortTx (SerialIo->PortId));
 
   OldTpl = gBS->RaiseTPL (TPL_NOTIFY);
   if (SerialIo->WriteOffset &&
@@ -211,7 +211,7 @@ VirtioSerialIoWrite (
     DEBUG ((DEBUG_VERBOSE, "%a:%d: WriteFlush %d\n", __func__, __LINE__, SerialIo->WriteOffset));
     VirtioSerialRingSendBuffer (
       SerialIo->Dev,
-      PortTx (SerialIo->PortId),
+      VirtioSerialPortTx (SerialIo->PortId),
       SerialIo->WriteBuffer,
       SerialIo->WriteOffset,
       TRUE
@@ -251,7 +251,7 @@ VirtioSerialIoRead (
   if (SerialIo->ReadOffset == SerialIo->ReadSize) {
     HasData = VirtioSerialRingGetBuffer (
                 SerialIo->Dev,
-                PortRx (SerialIo->PortId),
+                VirtioSerialPortRx (SerialIo->PortId),
                 &SerialIo->ReadBuffer,
                 &SerialIo->ReadSize
                 );
@@ -403,30 +403,35 @@ VirtioSerialPortAdd (
 {
   VIRTIO_SERIAL_PORT  *Port = Dev->Ports + PortId;
   EFI_STATUS          Status;
+  UINT16              RxRing;
+  UINT16              TxRing;
 
   if (Port->Ready) {
     return EFI_SUCCESS;
   }
 
-  Status = VirtioSerialInitRing (Dev, PortRx (PortId), PORT_RX_BUFSIZE);
-  if (EFI_ERROR (Status)) {
-    goto Failed;
+  RxRing = VirtioSerialPortRx (PortId);
+  TxRing = VirtioSerialPortTx (PortId);
+
+  if (!Dev->Rings[RxRing].Ready) {
+    Status = VirtioSerialInitRing (Dev, RxRing, PORT_RX_BUFSIZE);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
   }
 
-  Status = VirtioSerialInitRing (Dev, PortTx (PortId), PORT_TX_BUFSIZE);
-  if (EFI_ERROR (Status)) {
-    goto Failed;
+  if (!Dev->Rings[TxRing].Ready) {
+    Status = VirtioSerialInitRing (Dev, TxRing, PORT_TX_BUFSIZE);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
   }
 
   UnicodeSPrint (Port->Name, sizeof (Port->Name), L"Port #%d", PortId);
-  VirtioSerialRingFillRx (Dev, PortRx (PortId));
+  VirtioSerialRingFillRx (Dev, RxRing);
   Port->Ready = TRUE;
 
   return EFI_SUCCESS;
-
-Failed:
-  VirtioSerialUninitRing (Dev, PortRx (PortId));
-  return Status;
 }
 
 VOID
@@ -491,7 +496,5 @@ VirtioSerialPortRemove (
     Port->SerialIo = NULL;
   }
 
-  VirtioSerialUninitRing (Dev, PortRx (PortId));
-  VirtioSerialUninitRing (Dev, PortTx (PortId));
   Port->Ready = FALSE;
 }

@@ -227,6 +227,8 @@ VirtioSerialInit (
   EFI_STATUS  Status;
   UINT64      Features;
   UINTN       Retries;
+  UINT32      MaxPorts;
+  UINT32      PortId;
 
   //
   // Execute virtio-0.9.5, 2.2.1 Device Initialization Sequence.
@@ -315,6 +317,28 @@ VirtioSerialInit (
   Status = VirtioSerialInitRing (Dev, VIRTIO_SERIAL_Q_TX_CTRL, CTRL_TX_BUFSIZE);
   if (EFI_ERROR (Status)) {
     goto Failed;
+  }
+
+  //
+  // VirtIO 1.0 requires virtqueues to be configured before setting DRIVER_OK.
+  // Initialize port rings up front so VMMs that snapshot/activate queues on
+  // DRIVER_OK see valid port queues.
+  //
+  MaxPorts = MIN (Dev->Config.MaxPorts, MAX_PORTS);
+  if (MaxPorts == 0) {
+    MaxPorts = 1;
+  }
+
+  for (PortId = 0; PortId < MaxPorts; PortId++) {
+    Status = VirtioSerialInitRing (Dev, VirtioSerialPortRx (PortId), PORT_RX_BUFSIZE);
+    if (EFI_ERROR (Status)) {
+      goto Failed;
+    }
+
+    Status = VirtioSerialInitRing (Dev, VirtioSerialPortTx (PortId), PORT_TX_BUFSIZE);
+    if (EFI_ERROR (Status)) {
+      goto Failed;
+    }
   }
 
   //
