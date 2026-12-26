@@ -229,10 +229,16 @@ READ_LOCK_STATUS   = TRUE
   # Video support
   #
 !if $(ENABLE_VIDEO) == TRUE
+!if $(ENABLE_QEMU_FW_CFG) == TRUE
   INF OvmfPkg/QemuRamfbDxe/QemuRamfbDxe.inf
+!endif
+!if $(ENABLE_PCI) == TRUE
   INF OvmfPkg/QemuVideoDxe/QemuVideoDxe.inf
+!endif
   INF OvmfPkg/VirtioGpuDxe/VirtioGpu.inf
+!if $(ENABLE_SETUP_UI) == TRUE
   INF OvmfPkg/PlatformDxe/Platform.inf
+!endif
 !endif
 
   #

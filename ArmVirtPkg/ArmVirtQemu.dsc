@@ -51,7 +51,6 @@
   DEFINE ENABLE_PCI                      = FALSE
   DEFINE ENABLE_SCSI                     = FALSE
   DEFINE ENABLE_NVME                     = FALSE
-  DEFINE ENABLE_VIDEO                    = FALSE
   DEFINE ENABLE_USB                      = FALSE
   DEFINE ENABLE_CCA                      = FALSE
   DEFINE ENABLE_HASH2                    = FALSE
@@ -65,7 +64,6 @@
   DEFINE ENABLE_GIC_V2                   = FALSE
   DEFINE ENABLE_VIRTIO_FS                = FALSE
   DEFINE ENABLE_VIRTIO_NET               = FALSE
-  DEFINE ENABLE_VIRTIO_INPUT             = FALSE
 !else
   DEFINE TTY_TERMINAL                    = FALSE
 !endif
@@ -322,9 +320,10 @@
   gUefiOvmfPkgTokenSpaceGuid.PcdQemuSmbiosValidated|FALSE
 
 !include OvmfPkg/Include/Dsc/OvmfDisplayPcds.dsc.inc
-!if $(ENABLE_VIDEO) == FALSE
-  # Without a GOP device, ConSplitterDxe would otherwise pick TerminalDxe's
-  # largest hardcoded mode (240x56) when PcdConOutRow/Column are 0.
+!if $(ENABLE_VIDEO) == FALSE || $(KRUN) == TRUE
+  # Without a GOP device (e.g. headless KRUN VMs), ConSplitterDxe would
+  # otherwise pick TerminalDxe's largest hardcoded mode (240x56) when
+  # PcdConOutRow/Column are 0.
   gEfiMdeModulePkgTokenSpaceGuid.PcdConOutRow|25
   gEfiMdeModulePkgTokenSpaceGuid.PcdConOutColumn|80
   gEfiMdeModulePkgTokenSpaceGuid.PcdSetupConOutRow|25
@@ -519,10 +518,16 @@
   # Video support
   #
 !if $(ENABLE_VIDEO) == TRUE
+!if $(ENABLE_QEMU_FW_CFG) == TRUE
   OvmfPkg/QemuRamfbDxe/QemuRamfbDxe.inf
+!endif
+!if $(ENABLE_PCI) == TRUE
   OvmfPkg/QemuVideoDxe/QemuVideoDxe.inf
+!endif
   OvmfPkg/VirtioGpuDxe/VirtioGpu.inf
+!if $(ENABLE_SETUP_UI) == TRUE
   OvmfPkg/PlatformDxe/Platform.inf
+!endif
 !endif
 
 !if $(ENABLE_USB) == TRUE
