@@ -10,6 +10,7 @@
 
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PcdLib.h>
+#include <Library/UefiBootServicesTableLib.h>
 
 #include "VirtioGpu.h"
 
@@ -362,6 +363,7 @@ GopSetMode (
 
   EFI_STATUS  Status;
   EFI_STATUS  Status2;
+  EFI_TPL     OldTpl;
 
   if (!This->Mode) {
     // SetMode() call in InitVgpuGop() triggers this.
@@ -374,6 +376,7 @@ GopSetMode (
   }
 
   VgpuGop = VGPU_GOP_FROM_GOP (This);
+  OldTpl  = gBS->RaiseTPL (TPL_NOTIFY);
 
   //
   // Distinguish the first (internal) call from the other (protocol consumer)
@@ -406,6 +409,8 @@ GopSetMode (
              GopModeInfo->VerticalResolution    // Height
              );
   if (EFI_ERROR (Status)) {
+    gBS->RestoreTPL (OldTpl);
+    FreePool (GopModeInfo);
     return Status;
   }
 
@@ -514,10 +519,17 @@ GopSetMode (
   VgpuGop->BackingStoreMap = NewBackingStoreMap;
 
   //
-  // Populate Mode and ModeInfo (mutable fields only).
+  // Populate Mode and ModeInfo (mutable fields only), and discard any stale
+  // dirty rectangle from the previous mode.
   //
+  if (VgpuGop->FlushTimer != NULL) {
+    gBS->SetTimer (VgpuGop->FlushTimer, TimerCancel, 0);
+  }
+
+  VgpuGop->Dirty        = FALSE;
   VgpuGop->GopMode.Mode = ModeNumber;
   CopyMem (&VgpuGop->GopModeInfo, GopModeInfo, sizeof VgpuGop->GopModeInfo);
+  gBS->RestoreTPL (OldTpl);
   FreePool (GopModeInfo);
   return EFI_SUCCESS;
 
@@ -543,8 +555,78 @@ DestroyHostResource:
     CpuDeadLoop ();
   }
 
+  gBS->RestoreTPL (OldTpl);
   FreePool (GopModeInfo);
   return Status;
+}
+
+/**
+  One-shot timer callback that transfers and flushes the coalesced dirty
+  bounding box accumulated by GopBlt().
+
+  @param[in] Event    The FlushTimer event.
+  @param[in] Context  Pointer to the associated VGPU_GOP object.
+**/
+VOID
+EFIAPI
+GopFlushTimerCallback (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  VGPU_GOP    *VgpuGop;
+  EFI_TPL     OldTpl;
+  UINT32      X;
+  UINT32      Y;
+  UINT32      Width;
+  UINT32      Height;
+  UINT64      ResourceOffset;
+  EFI_STATUS  Status;
+
+  VgpuGop = Context;
+  OldTpl  = gBS->RaiseTPL (TPL_NOTIFY);
+
+  if (!VgpuGop->Dirty || (VgpuGop->ResourceId == 0)) {
+    VgpuGop->Dirty = FALSE;
+    gBS->RestoreTPL (OldTpl);
+    return;
+  }
+
+  X      = VgpuGop->DirtyX1;
+  Y      = VgpuGop->DirtyY1;
+  Width  = VgpuGop->DirtyX2 - VgpuGop->DirtyX1;
+  Height = VgpuGop->DirtyY2 - VgpuGop->DirtyY1;
+
+  VgpuGop->Dirty = FALSE;
+
+  if ((Width == 0) || (Height == 0)) {
+    gBS->RestoreTPL (OldTpl);
+    return;
+  }
+
+  ResourceOffset = (UINT64)sizeof (UINT32) *
+                   ((UINT64)Y * VgpuGop->GopModeInfo.HorizontalResolution + X);
+  Status = VirtioGpuTransferToHost2d (
+             VgpuGop->ParentBus,
+             X,
+             Y,
+             Width,
+             Height,
+             ResourceOffset,
+             VgpuGop->ResourceId
+             );
+  if (!EFI_ERROR (Status)) {
+    VirtioGpuResourceFlush (
+      VgpuGop->ParentBus,
+      X,
+      Y,
+      Width,
+      Height,
+      VgpuGop->ResourceId
+      );
+  }
+
+  gBS->RestoreTPL (OldTpl);
 }
 
 STATIC
@@ -564,14 +646,16 @@ GopBlt (
   )
 {
   VGPU_GOP    *VgpuGop;
+  EFI_TPL     OldTpl;
   UINT32      CurrentHorizontal;
   UINT32      CurrentVertical;
   UINTN       SegmentSize;
   UINTN       Y;
-  UINTN       ResourceOffset;
+  UINT64      ResourceOffset;
   EFI_STATUS  Status;
 
   VgpuGop           = VGPU_GOP_FROM_GOP (This);
+  OldTpl            = gBS->RaiseTPL (TPL_NOTIFY);
   CurrentHorizontal = VgpuGop->GopModeInfo.HorizontalResolution;
   CurrentVertical   = VgpuGop->GopModeInfo.VerticalResolution;
 
@@ -611,7 +695,8 @@ GopBlt (
         (DestinationY > CurrentVertical) ||
         (Height > CurrentVertical - DestinationY))
     {
-      return EFI_INVALID_PARAMETER;
+      Status = EFI_INVALID_PARAMETER;
+      goto Done;
     }
   }
 
@@ -627,7 +712,8 @@ GopBlt (
         (SourceY > CurrentVertical) ||
         (Height > CurrentVertical - SourceY))
     {
-      return EFI_INVALID_PARAMETER;
+      Status = EFI_INVALID_PARAMETER;
+      goto Done;
     }
   }
 
@@ -672,7 +758,8 @@ GopBlt (
           );
       }
 
-      return EFI_SUCCESS;
+      Status = EFI_SUCCESS;
+      goto Done;
 
     case EfiBltBufferToVideo:
       //
@@ -732,15 +819,79 @@ GopBlt (
       break;
 
     default:
-      return EFI_INVALID_PARAMETER;
+      Status = EFI_INVALID_PARAMETER;
+      goto Done;
+  }
+
+  if ((Width == 0) || (Height == 0)) {
+    Status = EFI_SUCCESS;
+    goto Done;
+  }
+
+  //
+  // Coalesce dirty rectangles and defer the host transfer + flush to a
+  // one-shot timer so bursts of small Blt() calls (e.g. per-character menu
+  // drawing) turn into a single host round-trip per frame.
+  //
+  if (VgpuGop->FlushTimer != NULL) {
+    UINT32  RectX1;
+    UINT32  RectY1;
+    UINT32  RectX2;
+    UINT32  RectY2;
+
+    RectX1 = (UINT32)DestinationX;
+    RectY1 = (UINT32)DestinationY;
+    RectX2 = (UINT32)(DestinationX + Width);
+    RectY2 = (UINT32)(DestinationY + Height);
+
+    if (!VgpuGop->Dirty) {
+      VgpuGop->DirtyX1 = RectX1;
+      VgpuGop->DirtyY1 = RectY1;
+      VgpuGop->DirtyX2 = RectX2;
+      VgpuGop->DirtyY2 = RectY2;
+      VgpuGop->Dirty   = TRUE;
+
+      Status = gBS->SetTimer (
+                      VgpuGop->FlushTimer,
+                      TimerRelative,
+                      EFI_TIMER_PERIOD_MILLISECONDS (VGPU_FLUSH_INTERVAL_MS)
+                      );
+      if (!EFI_ERROR (Status)) {
+        goto Done;
+      }
+
+      //
+      // Fall back to an immediate flush if arming the timer failed.
+      //
+      VgpuGop->Dirty = FALSE;
+    } else {
+      if (RectX1 < VgpuGop->DirtyX1) {
+        VgpuGop->DirtyX1 = RectX1;
+      }
+
+      if (RectY1 < VgpuGop->DirtyY1) {
+        VgpuGop->DirtyY1 = RectY1;
+      }
+
+      if (RectX2 > VgpuGop->DirtyX2) {
+        VgpuGop->DirtyX2 = RectX2;
+      }
+
+      if (RectY2 > VgpuGop->DirtyY2) {
+        VgpuGop->DirtyY2 = RectY2;
+      }
+
+      Status = EFI_SUCCESS;
+      goto Done;
+    }
   }
 
   //
   // For operations that wrote to the display, submit the updated area to the
   // host -- update the host resource from guest memory.
   //
-  ResourceOffset = sizeof (UINT32) * (DestinationY * CurrentHorizontal +
-                                      DestinationX);
+  ResourceOffset = (UINT64)sizeof (UINT32) *
+                   ((UINT64)DestinationY * CurrentHorizontal + DestinationX);
   Status = VirtioGpuTransferToHost2d (
              VgpuGop->ParentBus,   // VgpuDev
              (UINT32)DestinationX, // X
@@ -751,7 +902,7 @@ GopBlt (
              VgpuGop->ResourceId   // ResourceId
              );
   if (EFI_ERROR (Status)) {
-    return Status;
+    goto Done;
   }
 
   //
@@ -765,6 +916,9 @@ GopBlt (
              (UINT32)Height,       // Height
              VgpuGop->ResourceId   // ResourceId
              );
+
+Done:
+  gBS->RestoreTPL (OldTpl);
   return Status;
 }
 

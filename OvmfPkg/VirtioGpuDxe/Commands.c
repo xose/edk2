@@ -9,6 +9,7 @@
 
 **/
 
+#include <Library/UefiBootServicesTableLib.h>
 #include <Library/VirtioLib.h>
 
 #include "VirtioGpu.h"
@@ -374,10 +375,21 @@ VirtioGpuExitBoot (
   )
 {
   VGPU_DEV  *VgpuDev;
+  EFI_TPL   OldTpl;
 
   DEBUG ((DEBUG_VERBOSE, "%a: Context=0x%p\n", __func__, Context));
   VgpuDev = Context;
+  OldTpl  = gBS->RaiseTPL (TPL_NOTIFY);
+  if (VgpuDev->Child != NULL) {
+    if (VgpuDev->Child->FlushTimer != NULL) {
+      gBS->SetTimer (VgpuDev->Child->FlushTimer, TimerCancel, 0);
+    }
+
+    VgpuDev->Child->Dirty = FALSE;
+  }
+
   VgpuDev->VirtIo->SetDeviceStatus (VgpuDev->VirtIo, 0);
+  gBS->RestoreTPL (OldTpl);
 }
 
 /**

@@ -422,6 +422,20 @@ InitVgpuGop (
   ASSERT (ParentVirtIo == ParentBus->VirtIo);
 
   //
+  // Create the one-shot timer used to coalesce GopBlt() flushes.
+  //
+  Status = gBS->CreateEvent (
+                  EVT_TIMER | EVT_NOTIFY_SIGNAL,
+                  TPL_CALLBACK,
+                  GopFlushTimerCallback,
+                  VgpuGop,
+                  &VgpuGop->FlushTimer
+                  );
+  if (EFI_ERROR (Status)) {
+    goto CloseVirtIoByChild;
+  }
+
+  //
   // Initialize our Graphics Output Protocol.
   //
   // Fill in the function members of VgpuGop->Gop from the template, then set
@@ -430,7 +444,7 @@ InitVgpuGop (
   CopyMem (&VgpuGop->Gop, &mGopTemplate, sizeof mGopTemplate);
   Status = VgpuGop->Gop.SetMode (&VgpuGop->Gop, 0);
   if (EFI_ERROR (Status)) {
-    goto CloseVirtIoByChild;
+    goto CloseFlushTimer;
   }
 
   //
@@ -455,6 +469,10 @@ InitVgpuGop (
 
 UninitGop:
   ReleaseGopResources (VgpuGop, TRUE /* DisableHead */);
+
+CloseFlushTimer:
+  gBS->CloseEvent (VgpuGop->FlushTimer);
+  VgpuGop->FlushTimer = NULL;
 
 CloseVirtIoByChild:
   gBS->CloseProtocol (
@@ -522,6 +540,16 @@ UninitVgpuGop (
                    &VgpuGop->Gop
                    );
   ASSERT_EFI_ERROR (Status);
+
+  //
+  // Stop deferred flushes before releasing GOP resources.
+  //
+  if (VgpuGop->FlushTimer != NULL) {
+    gBS->CloseEvent (VgpuGop->FlushTimer);
+    VgpuGop->FlushTimer = NULL;
+  }
+
+  VgpuGop->Dirty = FALSE;
 
   //
   // Uninitialize VgpuGop->Gop.

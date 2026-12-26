@@ -156,7 +156,22 @@ struct VGPU_GOP_STRUCT {
   //
   UINT32                                  NativeXRes;
   UINT32                                  NativeYRes;
+
+  //
+  // Deferred flush timer and coalesced dirty bounding box (exclusive X2/Y2).
+  //
+  EFI_EVENT                               FlushTimer;
+  BOOLEAN                                 Dirty;
+  UINT32                                  DirtyX1;
+  UINT32                                  DirtyY1;
+  UINT32                                  DirtyX2;
+  UINT32                                  DirtyY2;
 };
+
+//
+// Coalesce dirty rectangles and flush at up to 100 Hz (one 10 ms timer tick).
+//
+#define VGPU_FLUSH_INTERVAL_MS  10
 
 //
 // VirtIo GPU initialization, and commands (primitives) for the GPU device.
@@ -404,6 +419,13 @@ VOID
 ReleaseGopResources (
   IN OUT VGPU_GOP  *VgpuGop,
   IN     BOOLEAN   DisableHead
+  );
+
+VOID
+EFIAPI
+GopFlushTimerCallback (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
   );
 
 //
