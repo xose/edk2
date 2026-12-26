@@ -71,6 +71,14 @@ VirtioGpuInit (
   }
 
   //
+  // Set Page Size - MMIO VirtIo Specific
+  //
+  Status = VgpuDev->VirtIo->SetPageSize (VgpuDev->VirtIo, EFI_PAGE_SIZE);
+  if (EFI_ERROR (Status)) {
+    goto Failed;
+  }
+
+  //
   // 4. Read device feature bits...
   //
   Status = VgpuDev->VirtIo->GetDeviceFeatures (VgpuDev->VirtIo, &Features);
@@ -144,6 +152,19 @@ VirtioGpuInit (
              );
   if (EFI_ERROR (Status)) {
     goto ReleaseQueue;
+  }
+
+  //
+  // Additional steps for MMIO: report the queue size and alignment.
+  //
+  Status = VgpuDev->VirtIo->SetQueueNum (VgpuDev->VirtIo, QueueSize);
+  if (EFI_ERROR (Status)) {
+    goto UnmapQueue;
+  }
+
+  Status = VgpuDev->VirtIo->SetQueueAlign (VgpuDev->VirtIo, EFI_PAGE_SIZE);
+  if (EFI_ERROR (Status)) {
+    goto UnmapQueue;
   }
 
   //
