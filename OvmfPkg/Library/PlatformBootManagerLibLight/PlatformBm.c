@@ -329,6 +329,21 @@ IsVirtioSerial (
 }
 
 /**
+  This FILTER_FUNCTION checks if a handle corresponds to a Virtio GPU device at
+  the VIRTIO_DEVICE_PROTOCOL level.
+**/
+STATIC
+BOOLEAN
+EFIAPI
+IsVirtioGpu (
+  IN EFI_HANDLE    Handle,
+  IN CONST CHAR16  *ReportText
+  )
+{
+  return IsVirtio (Handle, ReportText, VIRTIO_SUBSYSTEM_GPU_DEVICE);
+}
+
+/**
   This FILTER_FUNCTION checks if a handle corresponds to a Virtio input device at
   the VIRTIO_DEVICE_PROTOCOL level.
 **/
@@ -885,10 +900,11 @@ PlatformBootManagerBeforeConsole (
 
   //
   // Find all display class PCI devices (using the handles from the previous
-  // step), and connect them non-recursively. This should produce a number of
-  // child handles with GOPs on them.
+  // step) and Virtio MMIO GPU devices, and connect them non-recursively. This
+  // should produce a number of child handles with GOPs on them.
   //
   FilterAndProcess (&gEfiPciIoProtocolGuid, IsPciDisplay, Connect);
+  FilterAndProcess (&gVirtioDeviceProtocolGuid, IsVirtioGpu, Connect);
 
   //
   // Now add the device path of all handles with GOP on them to ConOut and
